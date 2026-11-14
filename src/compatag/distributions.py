@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class DistributionKind(StrEnum):
@@ -23,6 +23,8 @@ class DistributionFile(BaseModel):
     kind: DistributionKind
 
     hashes: dict[str, str]
+    metadata_available: bool | None = None
+    metadata_hashes: dict[str, str] = Field(default_factory=dict)
     requires_python: str | None = None
 
     yanked: bool = False

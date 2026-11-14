@@ -8,10 +8,12 @@ import warnings
 from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import datetime
+from hashlib import sha256
+from hmac import compare_digest
 from importlib.metadata import version as distribution_version
 from types import TracebackType
 from typing import Protocol, Self
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import httpx
 from packaging.utils import (
@@ -34,7 +36,13 @@ from compatag.limits import (
     PYPI_CACHE_TTL_SECONDS,
     PYPI_MAX_CONNECTIONS,
     PYPI_MAX_KEEPALIVE_CONNECTIONS,
+    PYPI_MAX_METADATA_BYTES,
     PYPI_MAX_RESPONSE_BYTES,
+)
+from compatag.metadata import (
+    DistributionMetadata,
+    MetadataParseError,
+    parse_distribution_metadata,
 )
 
 _PYPI_SIMPLE_ROOT = "https://pypi.org/simple/"
@@ -124,6 +132,16 @@ class _SimpleFile(BaseModel):
         alias="upload-time",
     )
 
+    core_metadata: bool | dict[str, str] | None = Field(
+        default=None,
+        alias="core-metadata",
+    )
+
+    dist_info_metadata: bool | dict[str, str] | None = Field(
+        default=None,
+        alias="dist-info-metadata",
+    )
+
 
 class _SimpleProject(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -143,6 +161,12 @@ class _SimpleProject(BaseModel):
 @dataclass(frozen=True)
 class _CachedProject:
     project: ProjectDistributions
+    expires_at: float
+
+
+@dataclass(frozen=True)
+class _CachedMetadata:
+    metadata: DistributionMetadata
     expires_at: float
 
 
@@ -188,6 +212,16 @@ class PyPIClient:
             asyncio.Task[ProjectDistributions],
         ] = {}
 
+        self._metadata_cache: OrderedDict[
+            str,
+            _CachedMetadata,
+        ] = OrderedDict()
+
+        self._inflight_metadata: dict[
+            str,
+            asyncio.Task[DistributionMetadata],
+        ] = {}
+
     async def __aenter__(self) -> Self:
         return self
 
@@ -200,22 +234,119 @@ class PyPIClient:
         await self.aclose()
 
     async def aclose(self) -> None:
-        pending = tuple(self._inflight_requests.values())
+        pending = (
+            *self._inflight_requests.values(),
+            *self._inflight_metadata.values(),
+        )
 
         for task in pending:
             task.cancel()
 
         if pending:
-            await asyncio.gather(
-                *pending,
-                return_exceptions=True,
-            )
+            await asyncio.gather(*pending, return_exceptions=True)
 
         self._inflight_requests.clear()
+        self._inflight_metadata.clear()
         self._project_cache.clear()
+        self._metadata_cache.clear()
 
         if self._owns_http_client:
             await self._http_client.aclose()
+
+    async def get_distribution_metadata(
+        self,
+        distribution: DistributionFile,
+    ) -> DistributionMetadata | None:
+        if distribution.metadata_available is not True:
+            return None
+
+        if distribution.kind is DistributionKind.UNKNOWN:
+            raise PyPIResponseError(f"unrecognized distribution: {distribution.filename}")
+
+        metadata_url = _metadata_url(distribution.url)
+        digest = distribution.metadata_hashes.get("sha256", "").lower()
+
+        cache_key = f"{distribution.kind.value}\0{distribution.filename}\0{metadata_url}\0{digest}"
+
+        cached = self._cached_metadata(cache_key)
+
+        if cached is not None:
+            return cached
+
+        task = self._inflight_metadata.get(cache_key)
+
+        if task is None:
+            task = asyncio.create_task(
+                self._fetch_distribution_metadata(distribution),
+                name=f"compatag-metadata:{distribution.filename}",
+            )
+
+            self._inflight_metadata[cache_key] = task
+
+            def finish_request(
+                completed: asyncio.Task[DistributionMetadata],
+            ) -> None:
+                self._finish_metadata_request(
+                    cache_key,
+                    completed,
+                )
+
+            task.add_done_callback(finish_request)
+
+        return await asyncio.shield(task)
+
+    def _cached_metadata(
+        self,
+        key: str,
+    ) -> DistributionMetadata | None:
+        entry = self._metadata_cache.get(key)
+
+        if entry is None:
+            return None
+
+        if entry.expires_at <= time.monotonic():
+            del self._metadata_cache[key]
+            return None
+
+        self._metadata_cache.move_to_end(key)
+
+        return entry.metadata
+
+    def _cache_metadata(
+        self,
+        key: str,
+        metadata: DistributionMetadata,
+    ) -> None:
+        if self._cache_ttl_seconds == 0 or self._cache_max_entries == 0:
+            return
+
+        self._metadata_cache[key] = _CachedMetadata(
+            metadata=metadata,
+            expires_at=time.monotonic() + self._cache_ttl_seconds,
+        )
+
+        self._metadata_cache.move_to_end(key)
+
+        while len(self._metadata_cache) > self._cache_max_entries:
+            self._metadata_cache.popitem(last=False)
+
+    def _finish_metadata_request(
+        self,
+        key: str,
+        task: asyncio.Task[DistributionMetadata],
+    ) -> None:
+        if self._inflight_metadata.get(key) is task:
+            self._inflight_metadata.pop(key, None)
+
+        if task.cancelled():
+            return
+
+        try:
+            metadata = task.result()
+        except Exception:
+            return
+
+        self._cache_metadata(key, metadata)
 
     @staticmethod
     async def _read_response_body(
@@ -304,6 +435,76 @@ class PyPIClient:
             raise PyPIRequestError(
                 f"failed to query PyPI for project '{normalized_name}': {exc}"
             ) from exc
+
+    async def _fetch_distribution_metadata(
+        self,
+        distribution: DistributionFile,
+    ) -> DistributionMetadata:
+        url = _metadata_url(distribution.url)
+
+        try:
+            async with self._http_client.stream(
+                "GET",
+                url,
+                headers={
+                    "User-Agent": _request_headers()["User-Agent"],
+                    "Accept": "application/octet-stream",
+                },
+            ) as response:
+                if response.status_code == 404:
+                    raise PyPIResponseError(
+                        "PyPI advertised metadata for "
+                        f"{distribution.filename}, but it was not found"
+                    )
+
+                try:
+                    response.raise_for_status()
+                except httpx.HTTPStatusError as exc:
+                    raise PyPIRequestError(
+                        f"metadata request returned HTTP {response.status_code}"
+                    ) from exc
+
+                contents = await self._read_response_body(
+                    response,
+                    PYPI_MAX_METADATA_BYTES,
+                )
+
+        except PyPIError:
+            raise
+        except httpx.RequestError as exc:
+            raise PyPIRequestError(
+                f"failed to retrieve metadata for {distribution.filename}"
+            ) from exc
+
+        expected_hash = distribution.metadata_hashes.get("sha256")
+
+        if expected_hash is not None:
+            actual_hash = sha256(contents).hexdigest()
+
+            if not compare_digest(
+                actual_hash,
+                expected_hash.lower(),
+            ):
+                raise PyPIResponseError(f"metadata hash mismatch for {distribution.filename}")
+
+        elif distribution.metadata_hashes:
+            raise PyPIResponseError(
+                f"unsupported metadata hash algorithm for {distribution.filename}"
+            )
+
+        try:
+            result = parse_distribution_metadata(
+                contents,
+                distribution,
+            )
+        except MetadataParseError as exc:
+            raise PyPIResponseError(str(exc)) from exc
+
+        return result.model_copy(
+            update={
+                "hash_verified": expected_hash is not None,
+            }
+        )
 
     def _cached_project(
         self,
@@ -541,6 +742,21 @@ def _build_distribution_file(
 
     hashes = {algorithm.lower(): digest for algorithm, digest in sorted(file.hashes.items())}
 
+    advertised_metadata = (
+        file.core_metadata if "core_metadata" in file.model_fields_set else file.dist_info_metadata
+    )
+
+    metadata_available: bool | None
+
+    if isinstance(advertised_metadata, dict):
+        metadata_available = True
+        metadata_hashes = {
+            algorithm.lower(): digest for algorithm, digest in advertised_metadata.items()
+        }
+    else:
+        metadata_available = advertised_metadata
+        metadata_hashes = {}
+
     return DistributionFile(
         filename=file.filename,
         url=urljoin(
@@ -556,6 +772,8 @@ def _build_distribution_file(
         size=file.size,
         upload_time=file.upload_time,
         parse_error=parse_error,
+        metadata_available=metadata_available,
+        metadata_hashes=metadata_hashes,
     )
 
 
@@ -623,3 +841,21 @@ def _parse_distribution_filename(
         None,
         "unsupported distribution filename",
     )
+
+
+def _metadata_url(distribution_url: str) -> str:
+    parsed = urlsplit(distribution_url)
+
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise PyPIResponseError("distribution metadata requires a valid HTTPS artifact URL")
+
+    if parsed.username is not None or parsed.password is not None:
+        raise PyPIResponseError("distribution URL must not contain credentials")
+
+    return urlunsplit((
+        parsed.scheme,
+        parsed.netloc,
+        f"{parsed.path}.metadata",
+        parsed.query,
+        "",
+    ))
