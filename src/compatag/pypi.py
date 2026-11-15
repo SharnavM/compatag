@@ -852,10 +852,12 @@ def _metadata_url(distribution_url: str) -> str:
     if parsed.username is not None or parsed.password is not None:
         raise PyPIResponseError("distribution URL must not contain credentials")
 
-    return urlunsplit((
-        parsed.scheme,
-        parsed.netloc,
-        f"{parsed.path}.metadata",
-        parsed.query,
-        "",
-    ))
+    return urlunsplit(
+        (
+            parsed.scheme,
+            parsed.netloc,
+            f"{parsed.path}.metadata",
+            parsed.query,
+            "",
+        )
+    )
