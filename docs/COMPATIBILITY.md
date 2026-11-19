@@ -8,12 +8,12 @@ A target contains a CPython major/minor version and a wheel platform tag. The ta
 
 Targets model standard CPython release builds with the GIL. Debug builds, free-threaded builds, and other interpreters are outside the current scope. The host machine's Python version and platform do not determine the target.
 
-| Platform family | Accepted target forms and behavior |
-| --- | --- |
-| Windows | `win32`, `win_amd64`, and `win_arm64`; platform tags match the selected architecture. |
-| manylinux | `manylinux_2_<minor>_<architecture>`; accepts supported older glibc baselines and their applicable legacy wheel aliases. |
-| musllinux | `musllinux_<major>_<minor>_<architecture>`; accepts older minor baselines within the same musl major version. |
-| macOS | `macosx_<major>_<minor>_x86_64` or `macosx_<major>_<minor>_arm64`; includes compatible older platform and universal2 wheel tags. macOS 11+ target tags require a zero minor component, such as `macosx_14_0_arm64`. |
+| Platform family | Accepted target forms and behavior                                                                                                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows         | `win32`, `win_amd64`, and `win_arm64`; platform tags match the selected architecture.                                                                                                                               |
+| manylinux       | `manylinux_2_<minor>_<architecture>`; accepts supported older glibc baselines and their applicable legacy wheel aliases.                                                                                            |
+| musllinux       | `musllinux_<major>_<minor>_<architecture>`; accepts older minor baselines within the same musl major version.                                                                                                       |
+| macOS           | `macosx_<major>_<minor>_x86_64` or `macosx_<major>_<minor>_arm64`; includes compatible older platform and universal2 wheel tags. macOS 11+ target tags require a zero minor component, such as `macosx_14_0_arm64`. |
 
 Linux architectures are `x86_64`, `i686`, `aarch64`, `armv7l`, `ppc64`, `ppc64le`, `s390x`, `loongarch64`, and `riscv64`. manylinux targets require glibc 2.5+ for `x86_64` and `i686`, or 2.17+ for the other accepted architectures. Generic `linux_*` targets are not supported. Legacy names such as `manylinux2014` are recognized in wheel tags, not as target inputs.
 
@@ -47,12 +47,12 @@ Markers containing `python_full_version`, `implementation_version`, `platform_re
 
 Structured output uses lowercase values, such as `pass` and `unknown`. CLI summaries display severity in uppercase.
 
-| Severity | Meaning |
-| --- | --- |
-| PASS | A compatible wheel is available, or the requirement does not apply to the target. |
-| WARN | An applicable source distribution is available but a source build is required. Audits can also warn about non-blocking manifest issues. |
-| FAIL | Evidence establishes a problem, such as a missing project, no matching release, no compatible distribution, or only usable yanked artifacts. |
-| UNKNOWN | Available information is insufficient, such as a network failure, invalid metadata, unsupported requirement, or unresolved marker. |
+| Severity | Meaning                                                                                                                                      |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| PASS     | A compatible wheel is available, or the requirement does not apply to the target.                                                            |
+| WARN     | An applicable source distribution is available but a source build is required. Audits can also warn about non-blocking manifest issues.      |
+| FAIL     | Evidence establishes a problem, such as a missing project, no matching release, no compatible distribution, or only usable yanked artifacts. |
+| UNKNOWN  | Available information is insufficient, such as a network failure, invalid metadata, unsupported requirement, or unresolved marker.           |
 
 Audit severity combines package findings, project Python compatibility, and parsing issues in this order: `FAIL`, `UNKNOWN`, `WARN`, `PASS`. A confirmed failure remains `FAIL` even if other entries are unresolved. Without a failure, an incomplete manifest makes the audit `UNKNOWN`.
 
@@ -62,17 +62,28 @@ Package counts include every manifest occurrence. `unique_checks` counts distinc
 
 Comparison measures the change from the source target to the destination target. Moving from `FAIL` toward `PASS` is an improvement; moving toward `FAIL` is a regression. Any package comparison involving `UNKNOWN` is indeterminate. Project Python compatibility also contributes to the overall outcome.
 
-| Outcome | Meaning |
-| --- | --- |
-| UNCHANGED | No severity improvement or regression and no unresolved comparison. |
-| IMPROVEMENT | At least one improvement, with no regression or uncertainty. |
-| REGRESSION | At least one regression and no improvement; unrelated uncertainty does not hide the regression. |
-| MIXED | Both confirmed improvements and regressions exist. |
-| INDETERMINATE | Uncertainty or incomplete input prevents a conclusion, with no confirmed regression. |
+| Outcome       | Meaning                                                                                         |
+| ------------- | ----------------------------------------------------------------------------------------------- |
+| UNCHANGED     | No severity improvement or regression and no unresolved comparison.                             |
+| IMPROVEMENT   | At least one improvement, with no regression or uncertainty.                                    |
+| REGRESSION    | At least one regression and no improvement; unrelated uncertainty does not hide the regression. |
+| MIXED         | Both confirmed improvements and regressions exist.                                              |
+| INDETERMINATE | Uncertainty or incomplete input prevents a conclusion, with no confirmed regression.            |
 
 Version, artifact, status, and applicability changes are reported separately. A Windows wheel changing to a Linux wheel can remain `PASS` on both sides. A marker can make a dependency inapplicable on the destination without causing a regression.
 
 `UNCHANGED` does not mean both targets pass: a dependency that fails on both targets can be unchanged. [Usage](USAGE.md#exit-codes-and-result-interpretation) explains exit codes and output options.
+
+## Target-aware dependency resolution
+
+The v0.2.0 development introduces target-aware dependency resolution capabilities that can:
+
+- Inspect both direct and transitive dependencies using published PyPI package metadata.
+- Evaluate target-specific environment markers and requested optional dependency extras.
+- Distinguish compatible wheels from packages that require source builds (sdist).
+- Identify and report dependency conflicts, resolution uncertainty, and bounded search limitations.
+
+**Scope and limitations**: This functionality is intended for dependency analysis and resolution planning. It does not download or install packages, build source distributions (sdists), guarantee runtime compatibility, or reproduce every decision made by pip's dependency resolver. Resolution results should therefore be treated as informed compatibility assessments rather than guarantees of successful installation or execution.
 
 ## Evidence limits
 

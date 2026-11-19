@@ -17,7 +17,6 @@ from resolvelib import (
 from resolvelib.resolvers import Criterion
 from resolvelib.structs import RequirementInformation
 
-
 DEFAULT_MAX_ROUNDS = 100
 MAX_ALLOWED_ROUNDS = 1000
 
