@@ -97,6 +97,8 @@ class TargetResolutionResult(BaseModel):
     status: TargetResolutionStatus
     target: TargetEnvironment
     selected: tuple[ResolvedPackage, ...] = ()
+    roots: tuple[str, ...] = ()
+    search_truncated: bool = False
     edges: tuple[tuple[str, str], ...] = ()
     causes: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
@@ -159,25 +161,29 @@ class _Candidate:
         return f"{self.name}[{self.extra}]" if self.extra is not None else self.name
 
 
-_UNKNOWN_MARKERS = frozenset({
-    "implementation_version",
-    "python_full_version",
-    "platform_release",
-    "platform_version",
-    "extras",
-    "dependency_groups",
-})
+_UNKNOWN_MARKERS = frozenset(
+    {
+        "implementation_version",
+        "python_full_version",
+        "platform_release",
+        "platform_version",
+        "extras",
+        "dependency_groups",
+    }
+)
 
-_MARKER_VARIABLES = _UNKNOWN_MARKERS | frozenset({
-    "implementation_name",
-    "os_name",
-    "platform_machine",
-    "platform_python_implementation",
-    "platform_system",
-    "python_version",
-    "sys_platform",
-    "extra",
-})
+_MARKER_VARIABLES = _UNKNOWN_MARKERS | frozenset(
+    {
+        "implementation_name",
+        "os_name",
+        "platform_machine",
+        "platform_python_implementation",
+        "platform_system",
+        "python_version",
+        "sys_platform",
+        "extra",
+    }
+)
 
 
 def _marker_variables(marker: Marker) -> set[str]:
@@ -750,13 +756,15 @@ def _resolve_sync(
         selected = _resolved_packages(result.mapping)
 
         edges = tuple(
-            sorted({
-                (_base_name(parent), _base_name(child))
-                for parent, child in result.graph.iter_edges()
-                if parent is not None
-                and child is not None
-                and _base_name(parent) != _base_name(child)
-            })
+            sorted(
+                {
+                    (_base_name(parent), _base_name(child))
+                    for parent, child in result.graph.iter_edges()
+                    if parent is not None
+                    and child is not None
+                    and _base_name(parent) != _base_name(child)
+                }
+            )
         )
 
     except ResolutionImpossible as exc:
@@ -781,6 +789,8 @@ def _resolve_sync(
         status=status,
         target=provider.target,
         selected=selected,
+        roots=tuple(sorted({_base_name(requirement.identifier) for requirement in requirements})),
+        search_truncated=provider.search_truncated,
         edges=edges,
         causes=causes,
         notes=tuple(sorted(provider.notes)),

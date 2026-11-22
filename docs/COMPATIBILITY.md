@@ -92,3 +92,38 @@ The v0.2.0 development introduces target-aware dependency resolution capabilitie
 - External libraries, GPU drivers, application behavior, and successful source builds are not verified.
 - Private indexes, arbitrary direct URLs, and local distributions are outside the current analysis scope.
 - Repository failures and oversized PyPI responses produce uncertainty. The default response limit is 16 MiB per project; [usage limits](USAGE.md#limits) describe configurable concurrency and MCP input bounds.
+
+## Resolved dependency graph comparison (v0.2.0 development)
+
+Compatag can independently resolve two target environments and compare their selected packages and dependency relationships.
+
+The comparison reports:
+
+- Added and removed direct or transitive packages
+- Changes in selected package versions
+- Changes in published wheel or source-distribution artifacts
+- Changes in enabled extras and dependency relationships
+- Newly introduced or removed source-build requirements
+- Direct parents and an example root-to-package path for each package
+- Resolution conflicts, missing evidence, and search limits
+
+`UNCHANGED` means the supported published-artifact and dependency
+evidence produced no differences. It does not prove that the application will run unchanged on the destination environment.
+
+`CHANGED` records differences without assuming they are harmful.
+
+`IMPROVEMENT` and `REGRESSION` describe changes in dependency
+resolvability or source-build requirements, not runtime performance or guaranteed deployment success.
+
+`MIXED` indicates that source-build risks were both introduced and removed.
+
+`INDETERMINATE` and `LIMIT_REACHED` do not produce complete dependency-graph comparisons.
+
+The graph is directed and may contain cycles. Each package retains
+its direct parents and one deterministic shortest path from an
+applicable root requirement. The path does not enumerate every possible dependency relationship or the exact version constraint on each edge.
+
+Comparisons use the artifacts and dependencies selected by the current
+target resolver. They do not install packages, execute source builds, verify runtime behavior, or reproduce every selection made by pip.
+
+This capability is currently available through the Python API. CLI and MCP integration are planned for next milestone.
