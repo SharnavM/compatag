@@ -126,4 +126,4 @@ applicable root requirement. The path does not enumerate every possible dependen
 Comparisons use the artifacts and dependencies selected by the current
 target resolver. They do not install packages, execute source builds, verify runtime behavior, or reproduce every selection made by pip.
 
-This capability is currently available through the Python API. CLI and MCP integration are planned for next milestone.
+This capability is now exposed through the CLI and MCP when explicitly enabled.

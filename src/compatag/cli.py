@@ -36,6 +36,17 @@ from compatag.manifests import (
     parse_pyproject,
     parse_requirements,
 )
+from compatag.resolved_cli import (
+    print_resolved_audit,
+    print_resolved_comparison,
+    resolved_audit_exit_code,
+    resolved_comparison_exit_code,
+)
+from compatag.resolved_workflows import (
+    ResolvedManifestInputError,
+    compare_resolved_manifest,
+    resolve_manifest,
+)
 from compatag.pypi import PyPIClient
 from compatag.targets import TargetEnvironment
 
@@ -123,6 +134,12 @@ def build_parser() -> ArgumentParser:
         help=("Treat compatibility warnings as a non-zero result."),
     )
 
+    audit_parser.add_argument(
+        "--resolve",
+        action="store_true",
+        help=("Resolve direct and transitive dependencies using published PyPI metadata."),
+    )
+
     compare_parser = subparsers.add_parser(
         "compare",
         help=("Compare one manifest across two deployment targets."),
@@ -182,6 +199,12 @@ def build_parser() -> ArgumentParser:
         action="store_true",
         dest="json_output",
         help="Emit structured JSON output.",
+    )
+
+    compare_parser.add_argument(
+        "--resolve",
+        action="store_true",
+        help=("Resolve and compare the full declared dependency graphs for both targets."),
     )
 
     subparsers.add_parser(
@@ -317,6 +340,33 @@ async def _run_audit(
 
     verbosity = AuditVerbosity(args.verbosity)
 
+    if args.resolve:
+        if args.concurrency != 8:
+            raise CLIError(
+                "--concurrency applies to direct checks only; omit it when using --resolve"
+            )
+
+        try:
+            async with PyPIClient() as client:
+                resolved = await resolve_manifest(
+                    manifest,
+                    target,
+                    client,
+                )
+        except ResolvedManifestInputError as exc:
+            raise CLIError(str(exc)) from exc
+
+        print_resolved_audit(
+            resolved,
+            json_output=args.json_output,
+            verbosity=verbosity,
+        )
+
+        return resolved_audit_exit_code(
+            resolved,
+            strict=args.strict,
+        )
+
     async with PyPIClient() as client:
         result = await audit_manifest(
             manifest,
@@ -357,6 +407,31 @@ async def _run_compare(
     )
 
     verbosity = ComparisonVerbosity(args.verbosity)
+
+    if args.resolve:
+        if args.concurrency != 8:
+            raise CLIError(
+                "--concurrency applies to direct checks only; omit it when using --resolve"
+            )
+
+        try:
+            async with PyPIClient() as client:
+                resolved = await compare_resolved_manifest(
+                    manifest,
+                    from_target,
+                    to_target,
+                    client,
+                )
+        except ResolvedManifestInputError as exc:
+            raise CLIError(str(exc)) from exc
+
+        print_resolved_comparison(
+            resolved,
+            json_output=args.json_output,
+            verbosity=verbosity,
+        )
+
+        return resolved_comparison_exit_code(resolved)
 
     async with PyPIClient() as client:
         result = await compare_targets(

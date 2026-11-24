@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from importlib.metadata import version as distribution_version
-from typing import Annotated
+from typing import Annotated, Any
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
@@ -31,6 +31,11 @@ from compatag.compare import (
 )
 from compatag.compare import (
     compare_targets as run_target_comparison,
+)
+from compatag.resolved_workflows import (
+    ResolvedManifestInputError,
+    compare_resolved_manifest,
+    resolve_manifest,
 )
 from compatag.limits import (
     MAX_ANALYSIS_CONCURRENCY,
@@ -100,7 +105,7 @@ ExtraSelection = Annotated[
 
 @dataclass(frozen=True)
 class ServerContext:
-    project_source: ProjectSource
+    project_source: PyPIClient
 
 
 @asynccontextmanager
@@ -118,12 +123,17 @@ _TOOL_ANNOTATIONS = ToolAnnotations(
 
 
 _SERVER_INSTRUCTIONS = (
-    "Compatag analyzes published PyPI distribution compatibility for explicit "
-    "CPython deployment targets. Use check_package for one dependency, "
-    "audit_manifest for direct dependencies in one manifest, and "
-    "compare_targets before changing Python versions or deployment platforms. "
-    "Compatag does not resolve transitive dependencies, build source "
-    "distributions, or guarantee application runtime success."
+    "Compatag analyzes published PyPI distribution artifacts and "
+    "declared dependencies for explicit CPython targets. "
+    "Use check_package for a single requirement. "
+    "Use audit_manifest for a manifest or compare_targets for migration. "
+    "By default, these tools perform direct-dependency checks. "
+    "Set resolve_transitive=true on audit_manifest or compare_targets "
+    "to resolve transitive dependencies and identify version conflicts, "
+    "dependency graph changes, and source-build risks. "
+    "Resolution uses published metadata; it does not install packages, "
+    "build source distributions, execute code, or guarantee runtime "
+    "compatibility."
 )
 
 
@@ -163,10 +173,12 @@ async def check_package(
 @mcp.tool(
     title="Audit dependency manifest",
     description=(
-        "Audit direct dependencies declared in requirements-style text or "
-        "a PEP 621 pyproject against one deployment target. Pass manifest "
-        "contents rather than a file path. Use this before deployment when "
-        "project-wide compatibility evidence is needed."
+        "Audit requirements-style text or a PEP 621 pyproject against "
+        "an explicit CPython target. Pass manifest contents, not a path. "
+        "Default: direct dependencies. Set resolve_transitive=true "
+        "to resolve declared transitive dependencies and report "
+        "conflicts, selected artifacts, and source-build risks. "
+        "max_concurrency and verbosity apply to direct mode."
     ),
     annotations=_TOOL_ANNOTATIONS,
 )
@@ -178,30 +190,55 @@ async def audit_manifest(
     extras: ExtraSelection | None = None,
     verbosity: AuditVerbosity = AuditVerbosity.PROBLEMS,
     max_concurrency: ConcurrencyLimit = 8,
-) -> ManifestAuditResult:
+    resolve_transitive: bool = False,
+) -> dict[str, Any]:
     manifest = _parse_manifest(
         manifest_text,
         manifest_type,
         extras,
     )
 
-    return await run_manifest_audit(
+    source = ctx.request_context.lifespan_context.project_source
+
+    if resolve_transitive:
+        if max_concurrency != 8:
+            raise ToolError(
+                "max_concurrency applies to direct checks only; "
+                "omit it when resolve_transitive=true"
+            )
+
+        try:
+            result = await resolve_manifest(
+                manifest,
+                target,
+                source,
+            )
+        except (ResolvedManifestInputError, ResourceLimitError) as exc:
+            raise ToolError(str(exc)) from exc
+
+        return result.model_dump(mode="json")
+
+    result = await run_manifest_audit(
         manifest,
         target,
-        ctx.request_context.lifespan_context.project_source,
+        source,
         verbosity=verbosity,
         max_concurrency=max_concurrency,
     )
+
+    return result.model_dump(mode="json")
 
 
 @mcp.tool(
     title="Compare deployment targets",
     description=(
-        "Compare the same direct dependency manifest across two explicit "
-        "deployment targets. Use this before changing Python version, "
-        "operating system, CPU architecture, libc baseline, container base, "
-        "or deployment environment. The result identifies compatibility, "
-        "version, artifact, and applicability changes."
+        "Compare the same dependency manifest across two CPython targets. "
+        "Default: direct-dependency comparison. Set "
+        "resolve_transitive=true to independently resolve both targets "
+        "and compare selected versions, published artifacts, dependency "
+        "paths, conflicts, and source-build risks. "
+        "Pass manifest contents, not a filesystem path. "
+        "max_concurrency and verbosity apply to direct mode."
     ),
     annotations=_TOOL_ANNOTATIONS,
 )
@@ -214,21 +251,45 @@ async def compare_targets(
     extras: ExtraSelection | None = None,
     verbosity: ComparisonVerbosity = ComparisonVerbosity.CHANGES,
     max_concurrency: ConcurrencyLimit = 8,
-) -> TargetComparisonResult:
+    resolve_transitive: bool = False,
+) -> dict[str, Any]:
     manifest = _parse_manifest(
         manifest_text,
         manifest_type,
         extras,
     )
 
-    return await run_target_comparison(
+    source = ctx.request_context.lifespan_context.project_source
+
+    if resolve_transitive:
+        if max_concurrency != 8:
+            raise ToolError(
+                "max_concurrency applies to direct checks only; "
+                "omit it when resolve_transitive=true"
+            )
+
+        try:
+            result = await compare_resolved_manifest(
+                manifest,
+                from_target,
+                to_target,
+                source,
+            )
+        except (ResolvedManifestInputError, ResourceLimitError) as exc:
+            raise ToolError(str(exc)) from exc
+
+        return result.model_dump(mode="json")
+
+    result = await run_target_comparison(
         manifest,
         from_target,
         to_target,
-        ctx.request_context.lifespan_context.project_source,
+        source,
         verbosity=verbosity,
         max_concurrency=max_concurrency,
     )
+
+    return result.model_dump(mode="json")
 
 
 def _parse_manifest(

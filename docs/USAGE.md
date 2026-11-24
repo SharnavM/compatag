@@ -49,15 +49,15 @@ The one-line form also works in PowerShell and POSIX shells.
 
 ### Options
 
-| Option | Commands | Behavior |
-| --- | --- | --- |
-| `--json` | `check`, `audit`, `compare` | Returns structured JSON for analysis results. |
-| `--strict` | `check`, `audit` | Returns exit code 1 for warnings as well as failures. |
-| `--type requirements` or `--type pyproject` | `audit`, `compare` | Overrides manifest format detection. |
-| `--extra NAME` | `audit`, `compare` | Adds a pyproject optional dependency group; repeatable. Invalid for requirements-style input. |
-| `--verbosity problems` or `--verbosity all` | `audit` | Defaults to `problems`, which includes warnings, failures, unknowns, and passing findings with notes. |
-| `--verbosity changes` or `--verbosity all` | `compare` | Defaults to `changes`, which includes changed and indeterminate comparisons. |
-| `--concurrency N` | `audit`, `compare` | Limits simultaneous package checks; default 8, accepted range 1–32. |
+| Option                                      | Commands                    | Behavior                                                                                              |
+| ------------------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `--json`                                    | `check`, `audit`, `compare` | Returns structured JSON for analysis results.                                                         |
+| `--strict`                                  | `check`, `audit`            | Returns exit code 1 for warnings as well as failures.                                                 |
+| `--type requirements` or `--type pyproject` | `audit`, `compare`          | Overrides manifest format detection.                                                                  |
+| `--extra NAME`                              | `audit`, `compare`          | Adds a pyproject optional dependency group; repeatable. Invalid for requirements-style input.         |
+| `--verbosity problems` or `--verbosity all` | `audit`                     | Defaults to `problems`, which includes warnings, failures, unknowns, and passing findings with notes. |
+| `--verbosity changes` or `--verbosity all`  | `compare`                   | Defaults to `changes`, which includes changed and indeterminate comparisons.                          |
+| `--concurrency N`                           | `audit`, `compare`          | Limits simultaneous package checks; default 8, accepted range 1–32.                                   |
 
 `all` includes every requirement occurrence. Verbosity filters detailed findings in both text and JSON; aggregate counts always include all occurrences. `--json` does not change exit codes, and argument or file errors can still be printed to standard error as text.
 
@@ -105,11 +105,11 @@ The executable must be on the client's `PATH`. An absolute path to the installed
 
 ### Tools
 
-| Tool | Intended use | Required inputs |
-| --- | --- | --- |
-| `check_package` | Evaluates one dependency before an addition, upgrade, or deployment. | `requirement`, `target` |
-| `audit_manifest` | Checks a project's direct dependencies for one target. | `manifest_text`, `target` |
-| `compare_targets` | Evaluates changes before a Python or platform migration. | `manifest_text`, `from_target`, `to_target` |
+| Tool              | Intended use                                                         | Required inputs                             |
+| ----------------- | -------------------------------------------------------------------- | ------------------------------------------- |
+| `check_package`   | Evaluates one dependency before an addition, upgrade, or deployment. | `requirement`, `target`                     |
+| `audit_manifest`  | Checks a project's direct dependencies for one target.               | `manifest_text`, `target`                   |
+| `compare_targets` | Evaluates changes before a Python or platform migration.             | `manifest_text`, `from_target`, `to_target` |
 
 All three tools query published PyPI information without modifying project files or installing packages.
 
@@ -177,13 +177,13 @@ MCP manifest input is limited to 128 KiB of UTF-8 text and 100 parsed requiremen
 
 ## Common target examples
 
-| Target | Python | Platform |
-| --- | --- | --- |
-| Windows x64 | `3.11` | `win_amd64` |
-| Windows ARM64 | `3.12` | `win_arm64` |
+| Target                           | Python | Platform                 |
+| -------------------------------- | ------ | ------------------------ |
+| Windows x64                      | `3.11` | `win_amd64`              |
+| Windows ARM64                    | `3.12` | `win_arm64`              |
 | Linux ARM64, glibc 2.17 baseline | `3.11` | `manylinux_2_17_aarch64` |
-| Linux x64, musl 1.2 baseline | `3.12` | `musllinux_1_2_x86_64` |
-| macOS 14, Apple silicon | `3.11` | `macosx_14_0_arm64` |
+| Linux x64, musl 1.2 baseline     | `3.12` | `musllinux_1_2_x86_64`   |
+| macOS 14, Apple silicon          | `3.11` | `macosx_14_0_arm64`      |
 
 The target should describe the deployment environment. [Compatibility](COMPATIBILITY.md#targets) lists supported versions and platform rules.
 
@@ -191,21 +191,70 @@ The target should describe the deployment environment. [Compatibility](COMPATIBI
 
 For `check` and `audit`:
 
-| Result | Default exit code | With `--strict` |
-| --- | --- | --- |
-| PASS | 0 | 0 |
-| WARN | 0 | 1 |
-| FAIL | 1 | 1 |
-| UNKNOWN | 2 | 2 |
+| Result  | Default exit code | With `--strict` |
+| ------- | ----------------- | --------------- |
+| PASS    | 0                 | 0               |
+| WARN    | 0                 | 1               |
+| FAIL    | 1                 | 1               |
+| UNKNOWN | 2                 | 2               |
 
 For `compare`:
 
-| Outcome | Exit code |
-| --- | --- |
-| UNCHANGED or IMPROVEMENT | 0 |
-| REGRESSION or MIXED | 1 |
-| INDETERMINATE | 2 |
+| Outcome                  | Exit code |
+| ------------------------ | --------- |
+| UNCHANGED or IMPROVEMENT | 0         |
+| REGRESSION or MIXED      | 1         |
+| INDETERMINATE            | 2         |
 
 CLI argument, target, file, and resource-limit errors return 2. `compare` does not accept `--strict`.
 
 A zero comparison exit code describes relative change, not a clean destination audit. An unchanged failure can exist on both targets. A destination `audit` evaluates its absolute compatibility status; `--verbosity all` also exposes unchanged comparison findings.
+
+## Transitive dependency resolution
+
+Compatag checks direct dependencies by default. Use `--resolve` to include transitive dependencies using published PyPI metadata.
+
+### CLI: transitive audit
+
+```cmd
+compatag audit requirements.txt --python 3.11 --platform win_amd64 --resolve
+```
+
+#### Show every selected package:
+
+```cmd
+compatag audit requirements.txt --python 3.11 --platform win_amd64 --resolve --verbosity all
+```
+
+#### Produce structured JSON:
+
+```cmd
+compatag audit requirements.txt --python 3.11 --platform win_amd64 --resolve --json
+```
+
+### CLI: resolved migration comparison
+
+```cmd
+compatag compare requirements.txt --from-python 3.11 --from-platform win_amd64 --to-python 3.11 --to-platform manylinux_2_17_aarch64 --resolve
+```
+
+### MCP
+
+The existing `audit_manifest` and `compare_targets` tools accept the optional boolean resolve_transitive argument.
+
+When omitted or false, they preserve direct-dependency analysis.
+
+When true, they use the transitive resolver and return the selected dependency set or migration comparison.
+
+The MCP tools accept manifest contents, not filesystem paths.
+
+## Result interpretation
+
+- `SOLVED`: A supported set of declared dependency constraints resolved.
+- `CONFLICT`: No satisfying solution was found in the evaluated candidate set.
+- `INDETERMINATE`: Missing or uncertain evidence prevents a conclusion.
+- `LIMIT_REACHED`: A search or resource limit prevented completion.
+  A resolved dependency set may still require source builds.
+
+A successful resolution does not guarantee installation or runtime
+behavior on the target.
