@@ -6,7 +6,7 @@ import time
 import token
 import tokenize
 from collections import defaultdict
-from collections.abc import Coroutine, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Coroutine, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass
 from enum import StrEnum
@@ -609,21 +609,22 @@ class _TargetProvider(AbstractProvider[_Requirement, _Candidate, str]):
         identifier: str,
         requirements: Mapping[str, Iterator[_Requirement]],
         incompatibilities: Mapping[str, Iterator[_Candidate]],
-    ) -> list[_Candidate]:
+    ) -> Callable[[], Iterator[_Candidate]] | tuple[_Candidate, ...]:
         self._check_budget()
 
         constraints = tuple(requirements[identifier])
         excluded = set(incompatibilities[identifier])
 
         if not constraints:
-            return []
+            return ()
 
         name = constraints[0].name
         extra = constraints[0].extra
+
         project = self._project(name)
 
         if project is None:
-            return []
+            return ()
 
         grouped: dict[Version, list[DistributionFile]] = defaultdict(list)
 
@@ -639,40 +640,43 @@ class _TargetProvider(AbstractProvider[_Requirement, _Candidate, str]):
 
             grouped[version].append(artifact)
 
-        versions = [
+        versions = tuple(
             version
             for version in sorted(grouped, reverse=True)
             if all(constraint.specifier.contains(version) for constraint in constraints)
-        ]
+        )
 
-        if len(versions) > self.limits.max_versions_per_project:
-            self.search_truncated = True
-            versions = versions[: self.limits.max_versions_per_project]
-
-        # An exact pin is allowed to select an otherwise-yanked release.
+        # Exact pins may select an otherwise-yanked release.
         allow_yanked = any(
             spec.operator == "==" and not spec.version.endswith(".*")
             for constraint in constraints
             for spec in constraint.specifier
         )
 
-        matches: list[_Candidate] = []
+        def iter_candidates() -> Iterator[_Candidate]:
+            examined_versions = 0
 
-        for version in versions:
-            self._check_budget()
+            for version in versions:
+                self._check_budget()
 
-            candidate = self._candidate(
-                name,
-                version,
-                grouped[version],
-                extra,
-                allow_yanked,
-            )
+                if examined_versions >= self.limits.max_versions_per_project:
+                    self.search_truncated = True
+                    raise _ResolutionLimit(f"candidate version limit reached for {name}")
 
-            if candidate is not None and candidate not in excluded:
-                matches.append(candidate)
+                examined_versions += 1
 
-        return matches
+                candidate = self._candidate(
+                    name,
+                    version,
+                    grouped[version],
+                    extra,
+                    allow_yanked,
+                )
+
+                if candidate is not None and candidate not in excluded:
+                    yield candidate
+
+        return iter_candidates
 
     def is_satisfied_by(
         self,

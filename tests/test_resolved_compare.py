@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from packaging.utils import canonicalize_name
 
 import pytest
+from packaging.utils import canonicalize_name
 
 from compatag.distributions import (
     DistributionFile,
@@ -27,7 +27,6 @@ from compatag.target_resolver import (
     TargetResolutionStatus,
 )
 from compatag.targets import TargetEnvironment
-
 
 WINDOWS = TargetEnvironment(
     python_version="3.11",

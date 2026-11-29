@@ -28,7 +28,6 @@ from compatag.target_resolver import (
 )
 from compatag.targets import TargetEnvironment
 
-
 EVIDENCE_SCOPE = (
     "Transitive resolution uses published distribution artifacts and "
     "declared dependency metadata. It does not install packages, "

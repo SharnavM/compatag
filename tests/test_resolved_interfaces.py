@@ -24,7 +24,6 @@ from compatag.resolved_workflows import (
 from compatag.target_resolver import TargetResolutionStatus
 from compatag.targets import TargetEnvironment
 
-
 WINDOWS = TargetEnvironment(
     python_version="3.11",
     platform="win_amd64",

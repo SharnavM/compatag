@@ -20,22 +20,15 @@ from compatag.analyzer import (
 )
 from compatag.audit import (
     AuditVerbosity,
-    ManifestAuditResult,
 )
 from compatag.audit import (
     audit_manifest as run_manifest_audit,
 )
 from compatag.compare import (
     ComparisonVerbosity,
-    TargetComparisonResult,
 )
 from compatag.compare import (
     compare_targets as run_target_comparison,
-)
-from compatag.resolved_workflows import (
-    ResolvedManifestInputError,
-    compare_resolved_manifest,
-    resolve_manifest,
 )
 from compatag.limits import (
     MAX_ANALYSIS_CONCURRENCY,
@@ -54,8 +47,12 @@ from compatag.manifests import (
     parse_requirements,
 )
 from compatag.pypi import (
-    ProjectSource,
     PyPIClient,
+)
+from compatag.resolved_workflows import (
+    ResolvedManifestInputError,
+    compare_resolved_manifest,
+    resolve_manifest,
 )
 from compatag.targets import TargetEnvironment
 
@@ -208,7 +205,7 @@ async def audit_manifest(
             )
 
         try:
-            result = await resolve_manifest(
+            resolved_result = await resolve_manifest(
                 manifest,
                 target,
                 source,
@@ -216,9 +213,9 @@ async def audit_manifest(
         except (ResolvedManifestInputError, ResourceLimitError) as exc:
             raise ToolError(str(exc)) from exc
 
-        return result.model_dump(mode="json")
+        return resolved_result.model_dump(mode="json")
 
-    result = await run_manifest_audit(
+    audit_result = await run_manifest_audit(
         manifest,
         target,
         source,
@@ -226,7 +223,7 @@ async def audit_manifest(
         max_concurrency=max_concurrency,
     )
 
-    return result.model_dump(mode="json")
+    return audit_result.model_dump(mode="json")
 
 
 @mcp.tool(
@@ -269,7 +266,7 @@ async def compare_targets(
             )
 
         try:
-            result = await compare_resolved_manifest(
+            resolved_result = await compare_resolved_manifest(
                 manifest,
                 from_target,
                 to_target,
@@ -278,9 +275,9 @@ async def compare_targets(
         except (ResolvedManifestInputError, ResourceLimitError) as exc:
             raise ToolError(str(exc)) from exc
 
-        return result.model_dump(mode="json")
+        return resolved_result.model_dump(mode="json")
 
-    result = await run_target_comparison(
+    comparison_result = await run_target_comparison(
         manifest,
         from_target,
         to_target,
@@ -289,7 +286,7 @@ async def compare_targets(
         max_concurrency=max_concurrency,
     )
 
-    return result.model_dump(mode="json")
+    return comparison_result.model_dump(mode="json")
 
 
 def _parse_manifest(

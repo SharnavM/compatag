@@ -36,6 +36,7 @@ from compatag.manifests import (
     parse_pyproject,
     parse_requirements,
 )
+from compatag.pypi import PyPIClient
 from compatag.resolved_cli import (
     print_resolved_audit,
     print_resolved_comparison,
@@ -47,7 +48,6 @@ from compatag.resolved_workflows import (
     compare_resolved_manifest,
     resolve_manifest,
 )
-from compatag.pypi import PyPIClient
 from compatag.targets import TargetEnvironment
 
 

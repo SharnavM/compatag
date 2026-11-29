@@ -211,10 +211,10 @@ def print_resolved_comparison(
     if comparison.edge_changes:
         print("\nDependency relationship changes:")
 
-        for change in comparison.edge_changes:
-            path = " -> ".join(change.dependency_path)
+        for edge_change in comparison.edge_changes:
+            path = " -> ".join(edge_change.dependency_path)
 
-            print(f"- [{change.kind.value}] {path}")
+            print(f"- [{edge_change.kind.value}] {path}")
 
     if comparison.source_build_introduced:
         print("\nNew source-build risks:")
