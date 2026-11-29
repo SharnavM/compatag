@@ -126,6 +126,12 @@ def _verify_wheel(
             "compatag/__init__.py",
             "compatag/cli.py",
             "compatag/mcp_server.py",
+            "compatag/metadata.py",
+            "compatag/resolver.py",
+            "compatag/target_resolver.py",
+            "compatag/resolved_compare.py",
+            "compatag/resolved_workflows.py",
+            "compatag/resolved_cli.py",
             metadata_path,
             f"{dist_info}/WHEEL",
             entry_points_path,
@@ -238,6 +244,12 @@ def _verify_sdist(
         f"{root}/src/compatag/__init__.py",
         f"{root}/src/compatag/cli.py",
         f"{root}/src/compatag/mcp_server.py",
+        f"{root}/src/compatag/metadata.py",
+        f"{root}/src/compatag/resolver.py",
+        f"{root}/src/compatag/target_resolver.py",
+        f"{root}/src/compatag/resolved_compare.py",
+        f"{root}/src/compatag/resolved_workflows.py",
+        f"{root}/src/compatag/resolved_cli.py",
     }
 
     with tarfile.open(
