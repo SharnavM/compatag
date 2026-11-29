@@ -4,9 +4,9 @@ Releases are built and published by the [release workflow](../.github/workflows/
 
 ## Versions and tags
 
-The package version is defined in `[project].version` in [`pyproject.toml`](../pyproject.toml). Versions use Python packaging's PEP 440 format, for example `0.1.0` or `0.1.0rc1`. The release tag must be `v` followed by the normalized version, such as `v0.1.0`.
+The package version is defined in `[project].version` in [`pyproject.toml`](../pyproject.toml). Versions use Python packaging's PEP 440 format, for example `0.2.0` or `0.2.0rc1`. The release tag must be `v` followed by the normalized version, such as `v0.2.0`.
 
-The workflow rejects development versions such as `0.1.0.dev0` and mismatched tags. For the first stable release, the version must be changed to `0.1.0` and committed before the `v0.1.0` tag is created.
+The workflow rejects development versions such as `0.2.0.dev0` and mismatched tags. For the planned release, the version must be changed to `0.2.0` and committed before the `v0.2.0` tag is created.
 
 ## Publishing setup
 
@@ -49,17 +49,17 @@ python -m twine check --strict dist/*
 
 The verifier checks that exactly one wheel and one source distribution exist, that names and versions match project metadata, and that required package files and CLI entry points are present. It also checks wheel metadata, runtime dependencies, and the expected `py3-none-any` tag. Twine validates distribution metadata and README rendering.
 
-Installation checks use separate clean environments for the wheel and source distribution. For `0.1.0`, Windows CMD commands are:
+Installation checks use separate clean environments for the wheel and source distribution. For `0.2.0`, Windows CMD commands are:
 
 ```cmd
 py -3.11 -m venv .venv-wheel-check
-.venv-wheel-check\Scripts\python -m pip install dist/compatag-0.1.0-py3-none-any.whl
+.venv-wheel-check\Scripts\python -m pip install dist/compatag-0.2.0-py3-none-any.whl
 .venv-wheel-check\Scripts\python -m pip check
 .venv-wheel-check\Scripts\compatag --version
 .venv-wheel-check\Scripts\python -c "from compatag.mcp_server import mcp; print(mcp.name)"
 
 py -3.11 -m venv .venv-sdist-check
-.venv-sdist-check\Scripts\python -m pip install dist/compatag-0.1.0.tar.gz
+.venv-sdist-check\Scripts\python -m pip install dist/compatag-0.2.0.tar.gz
 .venv-sdist-check\Scripts\python -m pip check
 .venv-sdist-check\Scripts\compatag --version
 .venv-sdist-check\Scripts\python -c "from compatag.mcp_server import mcp; print(mcp.name)"
@@ -67,11 +67,11 @@ py -3.11 -m venv .venv-sdist-check
 
 For another release, filenames use that release's version. On Linux, environment creation uses `python3.11 -m venv`, and executables are under `bin/` instead of `Scripts/`. The release workflow performs clean wheel and source-distribution installations and checks that the MCP launcher exists.
 
-## First-release sequence
+## Release sequence
 
 1. The maintainer configures the `pypi` GitHub environment and the matching PyPI pending publisher, or an existing project's publisher.
-2. The release commit sets version `0.1.0`, passes local preflight, and passes CI.
-3. The maintainer creates tag `v0.1.0` on that commit and publishes a GitHub Release for the tag with concise release notes.
+2. The release commit sets version `0.2.0`, passes local preflight, and passes CI.
+3. The maintainer creates tag `v0.2.0` on that commit and publishes a GitHub Release for the tag with concise release notes.
 4. The workflow verifies the source, checks tag/version agreement, builds and validates both distributions, and tests clean installations.
 5. The publish job uses the `pypi` environment. Any configured environment review must complete before publishing.
 6. After publication, the maintainer verifies the PyPI version, files, rendered description, and installation.
@@ -80,11 +80,11 @@ Later releases follow the same process with a new version and tag.
 
 ## Post-release verification
 
-A fresh environment verifies installation from PyPI. For the first release on Windows CMD:
+A fresh environment verifies installation from PyPI. For version 0.2.0 on Windows CMD:
 
 ```cmd
 py -3.11 -m venv .venv-pypi-check
-.venv-pypi-check\Scripts\python -m pip install --index-url https://pypi.org/simple "compatag==0.1.0"
+.venv-pypi-check\Scripts\python -m pip install --index-url https://pypi.org/simple "compatag==0.2.0"
 .venv-pypi-check\Scripts\python -m pip check
 .venv-pypi-check\Scripts\compatag --version
 .venv-pypi-check\Scripts\compatag --help

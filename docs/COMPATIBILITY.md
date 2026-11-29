@@ -27,7 +27,7 @@ Compatag considers matching releases from newest to oldest, using standard Pytho
 
 When the selected release has an applicable source distribution but no compatible wheel, the result is `WARN` with status `source_build_required`. Compatag does not build the source distribution or check whether compilers, system libraries, or build dependencies are available.
 
-Yanked files are excluded from successful selection, including exact pins. If only otherwise usable yanked artifacts remain, the result is `FAIL` with status `yanked_only`. The published yank reason is retained when available.
+In direct checks, yanked files are excluded from successful selection, including exact pins. If only otherwise usable yanked artifacts remain, the result is `FAIL` with status `yanked_only`. The published yank reason is retained when available.
 
 ## Python requirements and markers
 
@@ -41,7 +41,7 @@ The same rules apply to the project's `requires-python` field during an audit. M
 
 Environment markers use target information. Supported values include `python_version`, `implementation_name`, `os_name`, `sys_platform`, `platform_system`, `platform_machine`, and `platform_python_implementation`.
 
-Markers containing `python_full_version`, `implementation_version`, `platform_release`, `platform_version`, `extra`, `extras`, or `dependency_groups` are indeterminate because the target does not supply that context. A requirement excluded by a supported marker receives `PASS` with status `not_applicable`.
+In direct checks, markers containing `python_full_version`, `implementation_version`, `platform_release`, `platform_version`, `extra`, `extras`, or `dependency_groups` are indeterminate because the target does not supply that context. A requirement excluded by a supported marker receives `PASS` with status `not_applicable`.
 
 ## Package and audit results
 
@@ -58,7 +58,7 @@ Audit severity combines package findings, project Python compatibility, and pars
 
 Package counts include every manifest occurrence. `unique_checks` counts distinct analyses. Output filtering does not change aggregate counts. [Manifests](MANIFESTS.md) explains parsing issues and completeness.
 
-## Target comparisons
+## Direct target comparisons
 
 Comparison measures the change from the source target to the destination target. Moving from `FAIL` toward `PASS` is an improvement; moving toward `FAIL` is a regression. Any package comparison involving `UNKNOWN` is indeterminate. Project Python compatibility also contributes to the overall outcome.
 
@@ -74,56 +74,25 @@ Version, artifact, status, and applicability changes are reported separately. A 
 
 `UNCHANGED` does not mean both targets pass: a dependency that fails on both targets can be unchanged. [Usage](USAGE.md#exit-codes-and-result-interpretation) explains exit codes and output options.
 
-## Target-aware dependency resolution
+## Transitive resolution
 
-The v0.2.0 development introduces target-aware dependency resolution capabilities that can:
+With resolution enabled, Compatag selects versions and artifacts for a single target using published dependency metadata. It follows dependencies declared for requested extras and evaluates their markers in the context of the target and extra. A selected source distribution carries a source-build risk even when the graph is solved.
 
-- Inspect both direct and transitive dependencies using published PyPI package metadata.
-- Evaluate target-specific environment markers and requested optional dependency extras.
-- Distinguish compatible wheels from packages that require source builds (sdist).
-- Identify and report dependency conflicts, resolution uncertainty, and bounded search limitations.
+| Resolution | Meaning |
+| --- | --- |
+| SOLVED | The selected packages satisfy the supported declared constraints. |
+| CONFLICT | The evaluated candidates cannot satisfy the constraints, or the target falls outside the project's Python requirement. |
+| INDETERMINATE | Missing or unusable metadata or an unresolved marker prevents a reliable conclusion. |
+| LIMIT_REACHED | The search reached a bound on time, rounds, projects, candidate versions, or metadata requests. Whether a solution exists remains open. |
 
-**Scope and limitations**: This functionality is intended for dependency analysis and resolution planning. It does not download or install packages, build source distributions (sdists), guarantee runtime compatibility, or reproduce every decision made by pip's dependency resolver. Resolution results should therefore be treated as informed compatibility assessments rather than guarantees of successful installation or execution.
+## Resolved graph comparisons
+
+Compatag resolves each target independently. When both graphs are solved, the comparison shows packages added or removed, versions, artifacts, extras, dependency relationships, and source-build risks. Parent packages and a shortest path from a root requirement help explain why a dependency appears.
+
+A change in version or wheel can produce `CHANGED` even when both targets have compatible wheels. New source-build risks produce `REGRESSION`, removed risks produce `IMPROVEMENT`, and a combination produces `MIXED`. Identical evidence gives `UNCHANGED`.
+
+Moving from solved to conflict is a regression. The reverse is an improvement. Conflicts on both targets produce `BOTH_UNRESOLVABLE`. An indeterminate result or search limit prevents a complete graph comparison.
 
 ## Evidence limits
 
-- Checks cover direct dependencies independently; they do not resolve transitive dependencies or prove that all requirements can be installed together.
-- Analysis uses published PyPI metadata, which can change. Distribution files are not downloaded, built, or executed.
-- External libraries, GPU drivers, application behavior, and successful source builds are not verified.
-- Private indexes, arbitrary direct URLs, and local distributions are outside the current analysis scope.
-- Repository failures and oversized PyPI responses produce uncertainty. The default response limit is 16 MiB per project; [usage limits](USAGE.md#limits) describe configurable concurrency and MCP input bounds.
-
-## Resolved dependency graph comparison (v0.2.0 development)
-
-Compatag can independently resolve two target environments and compare their selected packages and dependency relationships.
-
-The comparison reports:
-
-- Added and removed direct or transitive packages
-- Changes in selected package versions
-- Changes in published wheel or source-distribution artifacts
-- Changes in enabled extras and dependency relationships
-- Newly introduced or removed source-build requirements
-- Direct parents and an example root-to-package path for each package
-- Resolution conflicts, missing evidence, and search limits
-
-`UNCHANGED` means the supported published-artifact and dependency
-evidence produced no differences. It does not prove that the application will run unchanged on the destination environment.
-
-`CHANGED` records differences without assuming they are harmful.
-
-`IMPROVEMENT` and `REGRESSION` describe changes in dependency
-resolvability or source-build requirements, not runtime performance or guaranteed deployment success.
-
-`MIXED` indicates that source-build risks were both introduced and removed.
-
-`INDETERMINATE` and `LIMIT_REACHED` do not produce complete dependency-graph comparisons.
-
-The graph is directed and may contain cycles. Each package retains
-its direct parents and one deterministic shortest path from an
-applicable root requirement. The path does not enumerate every possible dependency relationship or the exact version constraint on each edge.
-
-Comparisons use the artifacts and dependencies selected by the current
-target resolver. They do not install packages, execute source builds, verify runtime behavior, or reproduce every selection made by pip.
-
-This capability is now exposed through the CLI and MCP when explicitly enabled.
+Compatag uses published PyPI artifacts and declared dependency metadata. Incomplete metadata can leave a question unresolved. A solved graph does not establish successful installation, compilation, or execution. Compatag does not build distributions, inspect system libraries or drivers, or reproduce every selection pip would make. Private indexes, direct URLs, and local distributions are outside its analysis scope.

@@ -40,6 +40,10 @@ Parsing does not contact PyPI. Package analysis consumes normalized repository d
 
 Audits reuse equivalent checks while retaining each requirement's source occurrence. Comparisons share repository metadata between the two audits and evaluate compatibility separately for each target. Findings remain in manifest order regardless of request completion order.
 
+## Transitive resolution
+
+Both interfaces can pass a complete manifest to the target resolver. It reads published dependency metadata for candidate artifacts and searches for versions that satisfy the constraints together. A resolved comparison runs that search for each target and compares the selected packages, dependency relationships, and source-build risks.
+
 ## Interfaces
 
 The CLI adapter, `cli.py`, handles arguments, reads manifest files, selects text or JSON output, and returns process exit codes. `__main__.py` supports `python -m compatag`.

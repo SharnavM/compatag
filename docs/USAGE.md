@@ -47,6 +47,17 @@ compatag compare pyproject.toml --extra dev ^
 
 The one-line form also works in PowerShell and POSIX shells.
 
+### Transitive analysis
+
+By default, audits and comparisons check direct requirements independently. With `--resolve`, Compatag follows declared dependencies for each target. Resolution requires a complete manifest with at most 100 parsed entries.
+
+```cmd
+compatag audit requirements.txt --python 3.11 --platform win_amd64 --resolve --verbosity all
+compatag compare requirements.txt --from-python 3.11 --from-platform win_amd64 --to-python 3.11 --to-platform manylinux_2_17_aarch64 --resolve --json
+```
+
+For resolved text reports, `--verbosity all` lists every selected package. Resolved JSON always contains the full result, with `analysis_mode` set to `transitive` and either a `resolution` or a `comparison` object. The comparison includes both target results. Concurrency settings apply only to direct checks.
+
 ### Options
 
 | Option                                      | Commands                    | Behavior                                                                                              |
@@ -57,9 +68,9 @@ The one-line form also works in PowerShell and POSIX shells.
 | `--extra NAME`                              | `audit`, `compare`          | Adds a pyproject optional dependency group; repeatable. Invalid for requirements-style input.         |
 | `--verbosity problems` or `--verbosity all` | `audit`                     | Defaults to `problems`, which includes warnings, failures, unknowns, and passing findings with notes. |
 | `--verbosity changes` or `--verbosity all`  | `compare`                   | Defaults to `changes`, which includes changed and indeterminate comparisons.                          |
-| `--concurrency N`                           | `audit`, `compare`          | Limits simultaneous package checks; default 8, accepted range 1–32.                                   |
+| `--concurrency N`                           | `audit`, `compare`          | Limits simultaneous direct package checks; default 8, accepted range 1–32.                                   |
 
-`all` includes every requirement occurrence. Verbosity filters detailed findings in both text and JSON; aggregate counts always include all occurrences. `--json` does not change exit codes, and argument or file errors can still be printed to standard error as text.
+`all` includes every requirement occurrence. In direct mode, verbosity filters detailed findings in both text and JSON; aggregate counts always include all occurrences. `--json` does not change exit codes, and argument or file errors can still be printed to standard error as text.
 
 Examples:
 
@@ -159,7 +170,7 @@ A `compare_targets` input:
 }
 ```
 
-Manifest tools accept `manifest_type` as `requirements` (the default) or `pyproject`. For pyproject text, `extras` can select optional groups, for example `"extras": ["dev"]`. Extras are invalid with requirements-style text. Both manifest tools accept `max_concurrency` and the same verbosity values as their CLI counterparts.
+Manifest tools accept `manifest_type` as `requirements` (the default) or `pyproject`. For pyproject text, `extras` can select optional groups, for example `"extras": ["dev"]`. Extras are invalid with requirements-style text. Both tools default to direct mode. Adding `"resolve_transitive": true` returns the full resolved result described above. Clients should omit `max_concurrency` in this mode.
 
 Manifest tools receive file contents, not local paths. The client reads a file and passes its text as `manifest_text`; Compatag does not read arbitrary paths supplied through MCP.
 
@@ -171,9 +182,9 @@ Network and metadata uncertainty appear in result data. Invalid arguments and wo
 
 ### Limits
 
-Audits and comparisons accept concurrency from 1 to 32, with a default of 8. Comparisons apply the limit to each target audit.
+Direct audits and comparisons accept concurrency from 1 to 32, with a default of 8. Comparisons apply the limit to each target audit.
 
-MCP manifest input is limited to 128 KiB of UTF-8 text and 100 parsed requirement entries. Single-package requirement text is limited to 2,048 characters. Optional-group selection accepts up to 32 names of up to 64 characters each. Limits produce errors rather than silently truncating input. The manifest size and entry limits are MCP restrictions, not CLI file limits.
+MCP manifest input is limited to 128 KiB of UTF-8 text and 100 parsed requirement entries. Single-package requirement text is limited to 2,048 characters. Optional-group selection accepts up to 32 names of up to 64 characters each. Limits produce errors rather than silently truncating input. The 100-entry limit also applies to CLI transitive analysis.
 
 ## Common target examples
 
@@ -189,7 +200,7 @@ The target should describe the deployment environment. [Compatibility](COMPATIBI
 
 ## Exit codes and result interpretation
 
-For `check` and `audit`:
+For direct `check` and `audit` results:
 
 | Result  | Default exit code | With `--strict` |
 | ------- | ----------------- | --------------- |
@@ -198,7 +209,7 @@ For `check` and `audit`:
 | FAIL    | 1                 | 1               |
 | UNKNOWN | 2                 | 2               |
 
-For `compare`:
+For direct `compare` results:
 
 | Outcome                  | Exit code |
 | ------------------------ | --------- |
@@ -210,51 +221,10 @@ CLI argument, target, file, and resource-limit errors return 2. `compare` does n
 
 A zero comparison exit code describes relative change, not a clean destination audit. An unchanged failure can exist on both targets. A destination `audit` evaluates its absolute compatibility status; `--verbosity all` also exposes unchanged comparison findings.
 
-## Transitive dependency resolution
+With `--resolve`, exit codes depend on the resolution or comparison outcome.
 
-Compatag checks direct dependencies by default. Use `--resolve` to include transitive dependencies using published PyPI metadata.
-
-### CLI: transitive audit
-
-```cmd
-compatag audit requirements.txt --python 3.11 --platform win_amd64 --resolve
-```
-
-#### Show every selected package:
-
-```cmd
-compatag audit requirements.txt --python 3.11 --platform win_amd64 --resolve --verbosity all
-```
-
-#### Produce structured JSON:
-
-```cmd
-compatag audit requirements.txt --python 3.11 --platform win_amd64 --resolve --json
-```
-
-### CLI: resolved migration comparison
-
-```cmd
-compatag compare requirements.txt --from-python 3.11 --from-platform win_amd64 --to-python 3.11 --to-platform manylinux_2_17_aarch64 --resolve
-```
-
-### MCP
-
-The existing `audit_manifest` and `compare_targets` tools accept the optional boolean resolve_transitive argument.
-
-When omitted or false, they preserve direct-dependency analysis.
-
-When true, they use the transitive resolver and return the selected dependency set or migration comparison.
-
-The MCP tools accept manifest contents, not filesystem paths.
-
-## Result interpretation
-
-- `SOLVED`: A supported set of declared dependency constraints resolved.
-- `CONFLICT`: No satisfying solution was found in the evaluated candidate set.
-- `INDETERMINATE`: Missing or uncertain evidence prevents a conclusion.
-- `LIMIT_REACHED`: A search or resource limit prevented completion.
-  A resolved dependency set may still require source builds.
-
-A successful resolution does not guarantee installation or runtime
-behavior on the target.
+| Exit code | Resolved audit | Resolved comparison |
+| --- | --- | --- |
+| 0 | Solved, including source builds unless strict mode is enabled | Unchanged, changed, or improvement |
+| 1 | Conflict, or solved with a source build under `--strict` | Regression, mixed, or both targets unresolvable |
+| 2 | Indeterminate, search limit reached, or invalid input | Indeterminate, search limit reached, or invalid input |

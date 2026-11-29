@@ -24,7 +24,7 @@ numpy>=2,\
 
 Markers are preserved and evaluated for the target during analysis. Their supported variables and unresolved cases are described in [Compatibility](COMPATIBILITY.md#python-requirements-and-markers).
 
-Requirement extras such as `httpx[http2]` are parsed, but the dependencies introduced by the extra are not resolved. The check covers the published `httpx` distribution and includes a note about this limitation.
+In direct mode, requirement extras such as `httpx[http2]` are parsed, but the dependencies introduced by the extra are not resolved. The check covers the published `httpx` distribution and includes a note about this limitation.
 
 ### Unsupported installer syntax
 
@@ -61,7 +61,7 @@ Base dependencies are included by default. Optional groups are added only when s
 
 Simple references to the project's own extras support group composition: selecting `all` above includes `dev` and `docs`. Self-references with version constraints, markers, or direct URLs are not supported.
 
-Selecting a project's optional group adds its declared requirements. This differs from resolving dependencies behind a published package extra such as `httpx[http2]`, which is outside the current scope.
+Selecting a project's optional group adds its declared requirements. This differs from resolving dependencies behind a published package extra such as `httpx[http2]`, which requires transitive mode.
 
 Compatag does not read dependency declarations from `[build-system]`, `[dependency-groups]`, or tool-specific tables such as `[tool.poetry]`. It does not parse lockfiles or execute build backends.
 
@@ -80,7 +80,7 @@ Malformed TOML, invalid dependency entries, and invalid project metadata are rep
 
 ## Incomplete manifests and audit results
 
-Valid requirements remain available for analysis when other entries cannot be interpreted. For example:
+Transitive resolution requires a complete manifest. In direct mode, valid requirements remain available for analysis when other entries cannot be interpreted. For example:
 
 ```text
 requests>=2

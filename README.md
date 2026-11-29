@@ -31,7 +31,7 @@ https://github.com/user-attachments/assets/709741e3-4c93-4ec7-8706-19bcb4995c2e
 - **Wheel and source-build detection**: Detects compatible wheels and source-build requirements, taking `Requires-Python` and environment markers into account.
 - **Target comparisons**: Compares two deployment targets, reporting compatibility, selected-version, artifact, and dependency-applicability changes.
 - **CLI and MCP support**: Provides CLI commands with JSON output and three tools through a local MCP stdio server.
-- **Concurrent analysis**: Analyzes PyPI packages concurrently, with configurable concurrency and resource limits.
+- **Transitive resolution**: Follows declared dependencies on request, reports conflicts, and compares package graphs and source-build risks across targets.
 
 ## Installation
 
@@ -87,6 +87,13 @@ A comparison between Windows x64 and ARM64 Linux:
 compatag compare requirements.txt --from-python 3.11 --from-platform win_amd64 --to-python 3.11 --to-platform manylinux_2_17_aarch64
 ```
 
+Direct analysis is the default. Adding `--resolve` includes dependencies declared by the selected packages.
+
+```cmd
+compatag audit --resolve requirements.txt --python 3.11 --platform win_amd64
+compatag compare --resolve requirements.txt --from-python 3.11 --from-platform win_amd64 --to-python 3.11 --to-platform manylinux_2_17_aarch64
+```
+
 All three analysis commands support `--json` for structured output. The [CLI guide](docs/USAGE.md#cli) covers complete options, exit codes, and further examples.
 
 ### MCP
@@ -130,13 +137,13 @@ Local stdio configuration uses `compatag-mcp` as the command, with no arguments.
 
 The configuration location and format depend on the client. An absolute executable path can replace `compatag-mcp` when the installation is outside the client's `PATH`.
 
-MCP manifest tools receive manifest contents, not arbitrary filesystem paths. The client reads the file and passes its text to Compatag. The [MCP guide](docs/USAGE.md#mcp) covers tool inputs, optional groups, and result handling.
+Both `audit_manifest` and `compare_targets` accept `resolve_transitive=true` for transitive analysis. MCP manifest tools receive manifest contents, not arbitrary filesystem paths. The client reads the file and passes its text to Compatag. The [MCP guide](docs/USAGE.md#mcp) covers tool inputs, optional groups, and result handling.
 
 ## Current Scope and Limitations
 
-- Analysis covers direct dependencies. Transitive dependencies are not resolved.
+- Direct checks evaluate requirements independently. Optional resolution searches for a set of packages that satisfies their declared constraints on each target.
 - Interpreter support is currently limited to CPython.
-- Results are based on published PyPI distribution metadata and artifacts. Compatag does not execute packages or guarantee application or runtime compatibility.
+- Results are based on published PyPI distribution metadata and artifacts. Even a successful resolution cannot establish whether packages will install, build, or run correctly.
 - A source distribution means a source build may be required. Compatag does not build it or prove that the build will succeed.
 - Markers and Python constraints that cannot be resolved from the supplied target are reported as indeterminate.
 - Direct URL requirements and local package paths are outside the current analysis scope. Pip directives such as `-r`, `-c`, `-e`, and `--index-url` produce manifest issues. Dynamically supplied project dependencies cannot be fully audited from static text.
@@ -147,7 +154,8 @@ Further documentation covers [compatibility results](docs/COMPATIBILITY.md), [ar
 
 ## To-do
 
-- [ ] Transitive dependency resolution.
+- [x] ~~Transitive dependency resolution~~
+- [ ] Additional package indexes.
 - [ ] Streamable HTTP MCP transport for remote deployment.
 
 ## License
